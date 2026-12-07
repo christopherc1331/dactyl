@@ -4,11 +4,13 @@
   dactyl.py save [file]   keyboard -> file
   dactyl.py diff [file]   show keys where the keyboard differs from the file
   dactyl.py load [file]   file -> keyboard (backs the keyboard up first)
+  dactyl.py draw [file]   file -> images/layerN.svg (keyboard not needed)
 
 The file defaults to layout.json next to this script. It covers the key
 layers only, not macros, tap dance or combos.
 """
 import glob
+import html
 import json
 import lzma
 import os
@@ -38,9 +40,66 @@ NAMES.update({0xA8 + i: f'KC_{n}' for i, n in enumerate(
 NAMES.update({0xE0 + i: f'KC_{n}' for i, n in enumerate(
     'LCTL LSFT LALT LGUI RCTL RSFT RALT RGUI'.split())})
 NAMES[0x5C00] = 'RESET'
+NAMES.update({0x5CC2 + i: f'RGB_{n}' for i, n in enumerate(
+    'TOG MOD RMOD HUI HUD SAI SAD VAI VAD'.split())})
 CODES = {name: code for code, name in NAMES.items()}
 MODS = {'LCTL': 0x0100, 'LSFT': 0x0200, 'LALT': 0x0400, 'LGUI': 0x0800}
 MOD_NAMES = {bits: name for name, bits in MODS.items()}
+
+# What draw prints on a key. Names missing here fall back to the name itself.
+LABELS = {
+    'KC_ENT': 'Enter', 'KC_ESC': 'Esc', 'KC_BSPC': 'Bksp', 'KC_TAB': 'Tab',
+    'KC_SPC': 'Space', 'KC_MINS': '-', 'KC_EQL': '=', 'KC_LBRC': '[',
+    'KC_RBRC': ']', 'KC_BSLS': '\\', 'KC_SCLN': ';', 'KC_QUOT': "'",
+    'KC_GRV': '`', 'KC_COMM': ',', 'KC_DOT': '.', 'KC_SLSH': '/',
+    'KC_CAPS': 'Caps Lock', 'KC_PSCR': 'Print Screen', 'KC_SLCK': 'Scroll Lock',
+    'KC_PAUS': 'Pause', 'KC_INS': 'Insert', 'KC_HOME': 'Home',
+    'KC_PGUP': 'Page Up', 'KC_DEL': 'Del', 'KC_END': 'End',
+    'KC_PGDN': 'Page Down', 'KC_RGHT': '→', 'KC_LEFT': '←', 'KC_DOWN': '↓',
+    'KC_UP': '↑', 'KC_UNDO': 'Undo', 'KC_CUT': 'Cut', 'KC_COPY': 'Copy',
+    'KC_PSTE': 'Paste', 'KC_MUTE': 'Mute', 'KC_VOLU': 'Vol +',
+    'KC_VOLD': 'Vol -', 'KC_MNXT': 'Next', 'KC_MPRV': 'Prev',
+    'KC_MSTP': 'Stop', 'KC_MPLY': 'Play', 'KC_LCTL': 'Ctrl',
+    'KC_LSFT': 'Shift', 'KC_LALT': 'Alt', 'KC_LGUI': 'Super',
+    'KC_RCTL': 'Ctrl', 'KC_RSFT': 'Shift', 'KC_RALT': 'Alt',
+    'KC_RGUI': 'Super', 'RESET': 'Reset', 'RGB_TOG': 'Light On/Off',
+    'RGB_MOD': 'Light Mode', 'RGB_RMOD': 'Light Mode-', 'RGB_HUI': 'Hue +',
+    'RGB_HUD': 'Hue -', 'RGB_SAI': 'Sat +', 'RGB_SAD': 'Sat -',
+    'RGB_VAI': 'Bright +', 'RGB_VAD': 'Bright -',
+}
+SHIFTED = dict(zip(
+    'KC_1 KC_2 KC_3 KC_4 KC_5 KC_6 KC_7 KC_8 KC_9 KC_0 KC_MINS KC_EQL '
+    'KC_LBRC KC_RBRC KC_BSLS KC_SCLN KC_QUOT KC_GRV KC_COMM KC_DOT '
+    'KC_SLSH'.split(),
+    '!@#$%^&*()_+{}|:"~<>?'))
+
+# Where each matrix position sits, in key widths. Both thumb clusters are
+# drawn rotated around an anchor, so their keys are relative to it.
+UNIT, KEY, PAD, TOP = 58, 52, 20, 48
+LEFT_STAGGER = [0.45, 0.3, 0.15, 0, 0.15, 0.3]
+RIGHT_STAGGER = [0.3, 0.15, 0, 0.15, 0.3, 0.45]
+RIGHT_X = 10.65
+FLAT_KEYS = {(4, 2): (2, 4.15), (4, 3): (3, 4),
+             (10, 2): (RIGHT_X + 2, 4), (10, 3): (RIGHT_X + 3, 4.15)}
+for _r in range(4):
+    for _c in range(6):
+        FLAT_KEYS[_r, _c] = (_c, _r + LEFT_STAGGER[_c])
+        FLAT_KEYS[_r + 6, _c] = (RIGHT_X + _c, _r + RIGHT_STAGGER[_c])
+THUMBS = [
+    ((5.15, 4.5), 15, {(4, 4): (0, 0), (5, 5): (1, 0), (5, 3): (2, 0),
+                       (5, 4): (1, 1), (5, 2): (2, 1)}),
+    ((11.5, 4.5), -15, {(11, 2): (-3, 0), (11, 0): (-2, 0), (10, 1): (-1, 0),
+                        (11, 3): (-3, 1), (11, 1): (-2, 1)}),
+]
+STYLE = '''
+  text { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; text-anchor: middle; fill: #1f2328; }
+  .title { font-size: 18px; font-weight: 600; text-anchor: start; }
+  .pos { font-size: 9px; text-anchor: start; fill: #8b949e; }
+  .key { fill: #ffffff; stroke: #c4cad3; }
+  .empty { fill: #eef0f3; stroke: #d5dae1; stroke-dasharray: 3 3; }
+  .layer { fill: #dbe9ff; stroke: #5b8def; }
+  .reset { fill: #ffe3e0; stroke: #e5534b; }
+'''
 
 
 def name_of(code):
@@ -182,11 +241,80 @@ def show(diffs):
         print(f'  layer {l} key {r},{c}: {name_of(have)} -> {name_of(want)}')
 
 
+def label_of(name):
+    if name in ('KC_TRNS', 'KC_NO'):
+        return ''
+    m = re.fullmatch(r'MO\((\d+)\)', name)
+    if m:
+        return f'Layer {m[1]}'
+    m = re.fullmatch(r'(LCTL|LSFT|LALT|LGUI)\((\w+)\)', name)
+    if m:
+        if m[1] == 'LSFT' and m[2] in SHIFTED:
+            return SHIFTED[m[2]]
+        return f'{LABELS["KC_" + m[1]]}+{label_of(m[2])}'
+    if name in LABELS:
+        return LABELS[name]
+    return name[3:] if name.startswith('KC_') else name
+
+
+def key_svg(name, row, col, x, y):
+    label = label_of(name)
+    kind = ('empty' if not label else 'layer' if name.startswith('MO(')
+            else 'reset' if name == 'RESET' else 'key')
+    out = [f'<rect class="{kind}" x="{x:.1f}" y="{y:.1f}" '
+           f'width="{KEY}" height="{KEY}" rx="7"/>',
+           f'<text class="pos" x="{x + 5:.1f}" y="{y + 12:.1f}">'
+           f'{row},{col}</text>']
+    lines = [label] if len(label) <= 6 or ' ' not in label else label.split(' ', 1)
+    size = (18 if len(label) == 1 else 15 if len(label) <= 3
+            else 12 if len(lines) == 1 else 11)
+    first = y + (39 if size > 12 else 37 if len(lines) == 1 else 31)
+    for i, line in enumerate(lines if label else []):
+        out.append(f'<text x="{x + KEY / 2:.1f}" y="{first + i * 13:.1f}" '
+                   f'font-size="{size}">{html.escape(line)}</text>')
+    return '\n'.join(out)
+
+
+def layer_svg(index, layer):
+    width = round(16.65 * UNIT + 2 * PAD)
+    height = round(TOP + 7.05 * UNIT + PAD)
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" '
+        f'height="{height}" viewBox="0 0 {width} {height}">',
+        f'<style>{STYLE}</style>',
+        f'<rect width="{width}" height="{height}" rx="12" fill="#f6f7f9"/>',
+        f'<text class="title" x="{PAD}" y="30">Layer {index}</text>',
+    ]
+    for (r, c), (x, y) in sorted(FLAT_KEYS.items()):
+        parts.append(key_svg(layer[r][c], r, c, PAD + x * UNIT, TOP + y * UNIT))
+    for (ax, ay), angle, cluster in THUMBS:
+        parts.append(f'<g transform="translate({PAD + ax * UNIT:.1f} '
+                     f'{TOP + ay * UNIT:.1f}) rotate({angle})">')
+        for (r, c), (x, y) in cluster.items():
+            parts.append(key_svg(layer[r][c], r, c, x * UNIT, y * UNIT))
+        parts.append('</g>')
+    parts.append('</svg>')
+    return '\n'.join(parts) + '\n'
+
+
+def draw(path):
+    out_dir = os.path.join(HERE, 'images')
+    os.makedirs(out_dir, exist_ok=True)
+    for index, layer in enumerate(json.load(open(path))['layers']):
+        target = os.path.join(out_dir, f'layer{index}.svg')
+        with open(target, 'w') as f:
+            f.write(layer_svg(index, layer))
+        print(f'drew {target}')
+
+
 def main():
-    if len(sys.argv) < 2 or sys.argv[1] not in ('save', 'diff', 'load'):
+    if len(sys.argv) < 2 or sys.argv[1] not in ('save', 'diff', 'load', 'draw'):
         sys.exit(__doc__)
     command = sys.argv[1]
     path = sys.argv[2] if len(sys.argv) > 2 else DEFAULT_FILE
+    if command == 'draw':
+        draw(path)
+        return
     kb = Keyboard()
     current = kb.read_keymap()
 

@@ -29,10 +29,38 @@ half that was never set up shows the stock layout.
 | `python3 dactyl.py load` | Writes `layout.json` to the keyboard. Backs up what was on the keyboard first, into `backups/` |
 | `python3 dactyl.py diff` | Shows the keys where the keyboard differs from `layout.json`. Changes nothing |
 | `python3 dactyl.py save` | Reads the keyboard and overwrites `layout.json` with it |
+| `python3 dactyl.py draw` | Redraws the pictures in `images/` from `layout.json`. The keyboard doesn't need to be plugged in |
 
 Each one takes an optional file path, for example
 `python3 dactyl.py load backups/2026-12-07_095021.json` to go back to an old
 backup.
+
+## The layout
+
+These pictures are drawn from `layout.json`, so they show what `load` puts on
+the keyboard.
+
+- A white key does what its label says.
+- A grey dashed key is empty on that layer, so it does whatever the same key
+  does on layer 0.
+- A blue key switches layers while it's held.
+- The red key puts the keyboard into firmware flashing mode.
+
+Layer 0 is normal typing.
+
+![Layer 0](images/layer0.svg)
+
+Layer 1 is on while the blue `Layer 1` key is held.
+
+![Layer 1](images/layer1.svg)
+
+Layer 3 is on while the blue `Layer 3` key on layer 1 is also held.
+
+![Layer 3](images/layer3.svg)
+
+Layer 2 is still stored on the keyboard but no key switches to it.
+
+![Layer 2](images/layer2.svg)
 
 ## Changing a key
 
@@ -41,29 +69,21 @@ Either way works:
 - Edit `layout.json`, then run `load`.
 - Change it in Vial, then run `save` so the file matches the keyboard.
 
-Commit `layout.json` afterwards so the repo always has the layout I want.
+Then run `draw` to update the pictures, and commit so the repo always has the
+layout I want.
 
 ## Reading layout.json
 
-There are 4 layers. Each layer is 12 lines and each line has 6 keys. The line
-number and the position in the line say which physical key it is. Here is where
-each `line,position` sits on the keyboard, counting both from 0:
+The small grey number in the corner of every key in the pictures above is that
+key's address in `layout.json`. `4,3` means line 4, position 3 of a layer,
+counting both from 0.
 
-```
-left half                              right half
+There are 4 layers in the file, in order. Each layer is 12 lines and each line
+has 6 keys. So to change the key marked `7,2` on layer 1, go to the second
+layer, find its line 7 (the eighth line) and change position 2 (the third key).
 
-0,0  0,1  0,2  0,3  0,4  0,5           6,0  6,1  6,2  6,3  6,4  6,5
-1,0  1,1  1,2  1,3  1,4  1,5           7,0  7,1  7,2  7,3  7,4  7,5
-2,0  2,1  2,2  2,3  2,4  2,5           8,0  8,1  8,2  8,3  8,4  8,5
-3,0  3,1  3,2  3,3  3,4  3,5           9,0  9,1  9,2  9,3  9,4  9,5
-          4,2  4,3                               10,2 10,3
-
-thumbs                4,4  5,5  5,3    11,2 11,0 10,1
-                           5,4  5,2    11,3 11,1
-```
-
-Positions that are not on this map (like `4,0` or `10,5`) have no physical key.
-Leave them alone.
+Positions that don't appear in the pictures (like `4,0` or `10,5`) have no
+physical key. Leave them alone.
 
 Key names are the QMK ones:
 
@@ -75,7 +95,8 @@ Key names are the QMK ones:
 | `MO(1)` | Hold to switch to layer 1 |
 | `LSFT(KC_1)` | Shift + 1. `LCTL`, `LALT` and `LGUI` work the same way |
 | `RESET` | Puts the keyboard into firmware flashing mode |
-| `0x5cc2` | A key the script has no name for (the lighting keys on layer 3). Leave as is |
+| `RGB_TOG`, `RGB_HUI` ... | The lighting keys on layer 3 |
+| `0x1234` | A key the script has no name for. Leave as is |
 
 The layers:
 

@@ -47,8 +47,8 @@
   [
    ["KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS"],
    ["KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS"],
-   ["0x5cc2", "0x5cc5", "0x5cc7", "0x5cc9", "KC_TRNS","KC_TRNS"],
-   ["0x5cc3", "0x5cc6", "0x5cc8", "0x5cca", "KC_TRNS","KC_TRNS"],
+   ["RGB_TOG","RGB_HUI","RGB_SAI","RGB_VAI","KC_TRNS","KC_TRNS"],
+   ["RGB_MOD","RGB_HUD","RGB_SAD","RGB_VAD","KC_TRNS","KC_TRNS"],
    ["KC_NO",  "KC_NO",  "KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS"],
    ["KC_NO",  "KC_NO",  "KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS"],
    ["KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS","KC_TRNS"],
